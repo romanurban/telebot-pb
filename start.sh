@@ -157,12 +157,17 @@ running_targets() {
 
 # Collect configured bot names: those that have both .env.<name> and prompts/<name>/
 configured_bots() {
+    # Must always return 0: under `set -e`, a last-checked file without a
+    # prompts/ dir (e.g. .env.<bot>.bak.<date>) used to kill `start.sh all`.
     for env_file in .env.*; do
         [[ -f "$env_file" ]] || continue
         local name="${env_file#.env.}"
         [[ "$name" == "example" ]] && continue
-        [[ -d "prompts/$name" ]] && echo "$name"
+        if [[ -d "prompts/$name" ]]; then
+            echo "$name"
+        fi
     done
+    return 0
 }
 
 restart_targets() {
