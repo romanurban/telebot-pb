@@ -365,3 +365,36 @@ def test_facts_need_context_rule_and_persona_exceptions():
     assert "впервые слышит" in rules
     for b in ("neuromans_bot", "neuromaksim_bot"):
         assert "exception" in open(os.path.join("prompts", b, "system_prompt.yaml"), encoding="utf-8").read()
+
+
+def test_image_reaches_the_model_on_the_current_turn(monkeypatch):
+    import asyncio
+    seen = []
+
+    async def fake_run(agent, instructions, api_history, label, **kw):
+        seen.append(api_history)
+        return "Нелегалов в поезде поймали, ну дела"
+
+    monkeypatch.setattr(agent_client, "_agent", object())
+    monkeypatch.setattr(agent_client, "_system_history", [{"role": "system", "content": "persona"}])
+    monkeypatch.setattr(agent_client, "_run", fake_run)
+    monkeypatch.setattr(agent_client, "reply_checker", None)
+    monkeypatch.setattr(agent_client, "USE_OPENROUTER", False)
+    agent_client._histories.pop(91, None)
+    msg = {"role": "user", "content": [{"type": "input_text", "text": "urbanroman прислал(а) в чат картинку."},
+                                        {"type": "input_image", "file_id": "file-123"}]}
+    asyncio.run(agent_client.ask_agent([msg], chat_id=91))
+    sent = seen[0]
+    assert any(isinstance(m.get("content"), list) and any(i.get("type") == "input_image" for i in m["content"])
+               for m in sent), "image was not sent to the model"
+    stored = agent_client._histories[91][0]
+    assert stored == {"role": "user", "content": "urbanroman прислал(а) в чат картинку."}  # history stays text-only
+    agent_client._histories.pop(91, None)
+
+
+def test_cant_see_photo_reply_is_rejected():
+    import main
+    answered = f"urbanroman {main.PHOTO_MARK}.\nПодпись: ФОТО. В поезде поймали нелегалов"
+    for reply in ("У меня фото не видно. Чо там?", "Не вижу картинку", "Фото не открывается", "Картинки нет"):
+        assert main.check_reply(reply, answered), reply
+    assert main.check_reply("Нелегалы в рождественском поезде, ну дела", answered) is None

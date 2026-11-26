@@ -171,6 +171,7 @@ async def ask_agent(contents: list[dict], chat_id: int, *, tool_choice: str | No
 
     # Store user messages from contents into history
     history = _histories.get(chat_id, [])
+    image_turns: dict[int, dict] = {}  # history index -> original message with the image
     for msg in contents:
         if msg.get("role") == "user":
             content = msg.get("content")
@@ -186,11 +187,15 @@ async def ask_agent(contents: list[dict], chat_id: int, *, tool_choice: str | No
                 ]
                 summary = " ".join(texts).strip() or "[user sent a photo]"
                 history.append({"role": "user", "content": summary})
+                image_turns[len(history) - 1] = msg
                 continue
             history.append(msg)
 
-    # Build API input: system prompt + history + non-user hints from contents
-    api_history = list(_system_history) + history
+    # Build API input: system prompt + history + non-user hints from contents.
+    # History keeps only the text of an image message (file IDs expire), but THIS
+    # call must carry the image itself — it used to be dropped here, so the
+    # OpenAI bot answered every photo with "у меня фото не видно".
+    api_history = list(_system_history) + [image_turns.get(i, m) for i, m in enumerate(history)]
     for msg in contents:
         if msg.get("role") != "user" and msg not in api_history:
             api_history.append(msg)

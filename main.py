@@ -126,6 +126,9 @@ def check_reply(reply: str, answered: str | None) -> str | None:
         return None  # tool payload (meme URL, image JSON, voice file): not chat prose
     text = clean_openai_reply(reply)
     if answered and PHOTO_MARK in answered:
+        # A bot that can't see the picture must stay silent, not say so in the chat.
+        if re.search(r"не\s+(вид(но|ать|им)|виж[уу]|открыва|груз|отобража|прогруж)|без\s+фото|фото\s+нет|картинк\w*\s+нет", text.lower()):
+            return "бот не видит картинку — в таком случае нужно промолчать"
         answered = None  # reusing words of a picture description is expected
     if CYRILLIC_ONLY:
         problem = latin_problem(text)
