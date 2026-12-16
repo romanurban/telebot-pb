@@ -170,6 +170,26 @@ configured_bots() {
     return 0
 }
 
+# Start the MCP server and any configured bot that isn't running.
+# A bot that crashes at startup (e.g. Telegram timing out during a restart)
+# used to stay dead for weeks, because restarts only covered running processes.
+ensure_running() {
+    local running name
+    running=$(running_targets)
+    if ! grep -qx "telebot-mcp" <<< "$running"; then
+        echo "$(date): telebot-mcp is not running, starting it."
+        NO_ATTACH=true "$0" mcp start || true
+        wait_for_port "${MCP_PORT:-8888}" 15 || true
+    fi
+    for name in $(configured_bots); do
+        if ! grep -qx "telebot-$name" <<< "$running"; then
+            echo "$(date): telebot-$name is not running, starting it."
+            NO_ATTACH=true "$0" "$name" start || true
+        fi
+    done
+    return 0
+}
+
 restart_targets() {
     local sessions="$1"
     if [[ -z "$sessions" ]]; then
@@ -258,6 +278,7 @@ if [[ "$TARGET" == "autoupdate" ]]; then
 
     echo "Auto-update watcher started (checking every ${INTERVAL}s)"
     while true; do
+        ensure_running
         changed_env=false
         if [[ -x "scripts/update_openrouter_recommendation.py" ]]; then
             set +e
